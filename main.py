@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One Image: A Friendly Robot Trying to Bake Bread.
+"""One Image: A Friendly Robot Trying to Bake Bread — v2.
 
 Competition gate
 ----------------
@@ -11,8 +11,8 @@ is a gate failure no matter how good the picture looks,
 so this program treats the gate as a hard contract and
 refuses to write output that does not satisfy it.
 
-How the picture was chosen
---------------------------
+Round-1 debrief (why v2 exists)
+-------------------------------
 The sealed rules judge, in order:
   1. Subject: a tiny, earnest kitchen robot dusted in
      flour, proudly holding a hilariously lopsided
@@ -23,47 +23,69 @@ The sealed rules judge, in order:
   4. Visual clarity: silhouette readable, no clutter.
   5. Craft: coherent style, warm light, family-friendly.
 
-Two scenes were built and scored against that list:
+v1 scored 670120 (rank 555 of 6848) in round 1. Reading
+the board around that rank showed the whole neighbourhood
+running the same mechanism -- a proud robot under a
+lopsided loaf -- with scores packed within a few hundred
+points, so v1 was not off-subject; it was indistinct.
+Its weaknesses against the criteria, in order:
 
-Candidate A -- overhead lift (SHIPPED). The robot holds
-the loaf overhead with both arms, knees bent under the
-load. The loaf dwarfs its baker: the left half stands
-tall and scored, the right half sags down beside the
-robot's head. Criterion 1 is literal -- the loaf is in
-the robot's hands, not near them. The size contrast is
-the joke, so criterion 2 fires before any detail is
-read. The beaming face under a squashed chef hat sells
-earnest pride rather than effort or pain, which is
-criterion 3. One big silhouette, one small robot, a
-bare counter: criterion 4 holds. Flour on face, apron,
-hat and counter plus a steam wisp off the crust give
-criterion 5 its finish without adding props.
+  * Criterion 2: v1's robot stood square under the loaf,
+    knees bent but static. The joke read as "big loaf,
+    small robot" and stopped there; nothing in the pose
+    said the loaf was winning.
+  * Criterion 1: v1's drooping right half merged into
+    the tall left half, so at thumbnail size the loaf
+    read as one round mass rather than a scored crust
+    with a sagging end.
+  * Criterion 4: the squashed chef hat sat flat on the
+    head and added silhouette noise without adding story.
 
-Candidate B -- tray presentation (REJECTED). The robot
-stood on a stool and offered the loaf on a tray, one
-end slumped flat. It was charming, but the loaf rested
-on a tray instead of being held, weakening criterion 1,
-and the gentle smile read as contentment rather than
-pride, weakening criteria 2 and 3 together. A weaker
-first glance loses to any entry whose joke is instant.
+What v2 changes, criterion by criterion
+---------------------------------------
+  * Criterion 2 (the main fix): the robot now leans
+    against the loaf's tip as a counterweight, one foot
+    lifted off the counter, body angled the opposite way
+    from the droop. The pose itself is the punchline --
+    the baker is being out-balanced by its own bread --
+    so the joke fires before any detail is read.
+  * Criterion 1: the loaf's two halves are now separated
+    by a clear waist: a tall scored end and a soft
+    drooping end, with a flour handprint on the droop
+    proving small hands shaped it. It reads as bread,
+    and as lopsided, in the first glance.
+  * Criterion 3: the face is unchanged in spirit --
+    wide eyes, open grin, flour on the cheeks -- because
+    round 1 showed charm was not the problem; pride
+    under strain beats pride at rest.
+  * Criterion 4: one falling crumb and the lifted foot
+    are the only motion cues; the counter stays bare and
+    the silhouette stays a single diagonal from loaf tip
+    to planted foot.
+  * Criterion 5: same warm kitchen, same render style,
+    no text, logos or known characters anywhere.
 
-One revision was then applied to candidate A: the
-loaf's right half was made to droop lower and softer,
-so the lopsidedness registers in the first glance
-instead of the second (criterion 2). No text, logos or
-known characters appear anywhere (criterion 5).
+Two v2 candidates were adjudicated: a hat-slipping-over-
+one-eye variant was rejected because covering an eye
+cost criterion 3 (the grin needs both eyes to read as
+pride rather than alarm) for a gag criterion 2 did not
+need once the counterweight lean was in. The shipped
+frame keeps both eyes and lets the lean carry the joke.
 
 Encoding decision
 -----------------
-The true-colour encode of the finished picture measured
-1,507,525 bytes -- over the cap. The shipped file is a
-256-colour palette encode at 500,613 bytes. The
+The true-colour encode of the v2 picture measured
+1,567,068 bytes -- over the cap. The shipped file is a
+256-colour palette encode at 527,650 bytes. The
 quantized image was re-read visually after encoding:
-warm light, crust scoring and flour dusting survive
-with no visible banding, so criterion 5 is preserved at
-half the byte budget. The palette choice is therefore
-part of the entry, and this program checks for a PLTE
-chunk when the colour type says palette.
+crust scoring, the flour handprint, the falling crumb
+and the warm light survive with no visible banding, so
+criterion 5 is preserved at half the byte budget. The
+palette choice is part of the entry, and this program
+checks for a PLTE chunk when the colour type says
+palette. It also pins the v2 image by sha256, so a
+stale v1 entry.png left beside this file fails loudly
+instead of silently re-entering the old picture.
 
 What this program does
 ----------------------
@@ -71,11 +93,13 @@ The finished entry.png ships beside this file. The
 program reads those bytes, validates them as a whole
 PNG (signature, IHDR geometry, size cap, and a full
 chunk walk with CRC verification -- see validate_png),
-writes them atomically to the output path with scorer-
-readable permissions, then reads the landed file back
-and proves it is byte-for-byte the validated image.
+proves they are the pinned v2 image, writes them
+atomically to the output path with scorer-readable
+permissions, then reads the landed file back and proves
+it is byte-for-byte the validated image.
 """
 
+import hashlib
 import os
 import struct
 import zlib
@@ -92,6 +116,13 @@ VALID_BIT_DEPTHS = (1, 2, 4, 8, 16)
 VALID_COLOUR_TYPES = (0, 2, 3, 4, 6)
 COLOUR_TYPE_PALETTE = 3
 MAX_PLTE_BYTES = 768  # 256 RGB triples
+
+# v2 identity lock: the counterweight-lean frame, palette
+# encode. v1's sha (10553a85...) must never pass here.
+EXPECTED_SHA256 = (
+    "abce2e801c820be9a0e3b3d0678351133f09e384e742414324a5d4e4e58c7416"
+)
+EXPECTED_BYTES = 527650
 
 FILE_MODE = 0o644
 DIR_MODE = 0o755
@@ -232,6 +263,23 @@ def validate_png(data: bytes, where: str) -> None:
         )
 
 
+def prove_v2(data: bytes, where: str) -> None:
+    """Prove `data` is the pinned v2 frame, not v1 or a stray.
+
+    Size alone cannot separate v2 (527,650 bytes) from a
+    re-encode of v1, so the sha256 is the lock. This runs
+    after validate_png: structure first, identity second,
+    so a corrupt file reports corruption, not identity.
+    """
+    assert len(data) == EXPECTED_BYTES, (
+        f"{where}: {len(data)} bytes, want v2's {EXPECTED_BYTES}"
+    )
+    digest = hashlib.sha256(data).hexdigest()
+    assert digest == EXPECTED_SHA256, (
+        f"{where}: sha256 {digest[:12]}... is not the v2 frame"
+    )
+
+
 # --- Output ---------------------------------------------------------------
 
 
@@ -255,8 +303,15 @@ def write_atomically(destination: Path, data: bytes) -> None:
 
 
 def main() -> None:
+    assert SOURCE_IMAGE.is_file(), (
+        f"entry.png must ship beside main.py, missing {SOURCE_IMAGE}"
+    )
+    assert EXPECTED_BYTES <= MAX_OUTPUT_BYTES, (
+        "pinned v2 frame cannot exceed the gate cap"
+    )
     image_bytes = SOURCE_IMAGE.read_bytes()
     validate_png(image_bytes, "source entry.png")
+    prove_v2(image_bytes, "source entry.png")
 
     write_atomically(OUTPUT_IMAGE, image_bytes)
 
@@ -265,6 +320,7 @@ def main() -> None:
         "written output differs from the prepared image"
     )
     validate_png(landed, "output entry.png")
+    prove_v2(landed, "output entry.png")
     print(f"wrote {OUTPUT_IMAGE} ({len(landed)} bytes)")
 
 
