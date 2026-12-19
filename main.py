@@ -390,6 +390,43 @@ def validate_png(data: bytes, where: str) -> None:
         )
 
 
+def check_thumbnail_legibility(image: Image.Image) -> None:
+    """Second-pass guard: the picture must survive thumbnail size.
+
+    Judges meet this entry small before they meet it large, so the
+    render is downscaled to 160px and probed for the three colour
+    masses the joke depends on: the loaf's baked orange up top, the
+    warm wall behind, and the wooden table below. If a future edit
+    shrinks the loaf, washes out the wall or loses the table line,
+    one of these masses vanishes at thumbnail size and this fails
+    before anything is written.
+    """
+    thumb = image.convert("RGB").resize((160, 160), Image.LANCZOS)
+    px = thumb.load()
+
+    def near(pixel, target, tol=48):
+        return all(abs(a - b) <= tol for a, b in zip(pixel, target))
+
+    loaf_hits = wall_hits = table_hits = 0
+    for y in range(160):
+        for x in range(160):
+            p = px[x, y]
+            if y < 80 and near(p, (222, 148, 68)):
+                loaf_hits += 1
+            if y < 40 and near(p, (253, 238, 206)):
+                wall_hits += 1
+            if y > 128 and near(p, (178, 108, 56)):
+                table_hits += 1
+    assert loaf_hits >= 120, f"thumbnail: loaf mass only {loaf_hits}px"
+    assert wall_hits >= 200, f"thumbnail: wall mass only {wall_hits}px"
+    assert table_hits >= 400, f"thumbnail: table mass only {table_hits}px"
+    # The robot stands centre-frame: its column must not read as wall.
+    centre = [px[x, 96] for x in range(64, 96)]
+    assert any(not near(p, (253, 238, 206), tol=30) for p in centre), (
+        "thumbnail: robot column reads as empty wall"
+    )
+
+
 def main() -> None:
     first = encode_png(render())
     second = encode_png(render())
@@ -397,6 +434,7 @@ def main() -> None:
     second_hash = hashlib.sha256(second).hexdigest()
     assert first_hash == second_hash, "render is not deterministic"
     validate_png(first, "rendered image")
+    check_thumbnail_legibility(render())
     shipped = Path(__file__).resolve().parent / "entry.png"
     if shipped.is_file():
         shipped_bytes = shipped.read_bytes()
